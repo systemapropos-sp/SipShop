@@ -40,91 +40,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [orders, setOrders] = useState<Order[]>([
-    {
-      id: "ORD-001",
-      items: [
-        { ...initialProducts[0], quantity: 2 },
-        { ...initialProducts[3], quantity: 1 },
-      ],
-      total: 900,
-      paymentMethod: "cash",
-      status: "pending",
-      date: "Hoy, 14:30",
-      customerName: "Carlos M.",
-    },
-    {
-      id: "ORD-002",
-      items: [{ ...initialProducts[1], quantity: 1 }],
-      total: 1100,
-      paymentMethod: "transfer",
-      status: "completed",
-      date: "Ayer, 18:45",
-      customerName: "Ana R.",
-    },
+    { id: "ORD-001", items: [{ ...initialProducts[0], quantity: 2 }, { ...initialProducts[2], quantity: 1 }], total: 2700, paymentMethod: "cash", status: "pending", date: "Hoy, 15:30", customerName: "Miguel S." },
+    { id: "ORD-002", items: [{ ...initialProducts[1], quantity: 1 }], total: 650, paymentMethod: "transfer", status: "completed", date: "Ayer, 19:00", customerName: "Laura F." },
   ]);
 
-  const addItem = useCallback((product: Product) => {
-    setItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      if (existing) {
-        return prev.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
-      }
-      return [...prev, { ...product, quantity: 1 }];
-    });
-  }, []);
-
-  const removeItem = useCallback((productId: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== productId));
-  }, []);
-
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
-    if (quantity <= 0) {
-      setItems((prev) => prev.filter((item) => item.id !== productId));
-      return;
-    }
-    setItems((prev) => prev.map((item) => item.id === productId ? { ...item, quantity } : item));
-  }, []);
-
+  const addItem = useCallback((product: Product) => { setItems((prev) => { const existing = prev.find((item) => item.id === product.id); if (existing) return prev.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item); return [...prev, { ...product, quantity: 1 }]; }); }, []);
+  const removeItem = useCallback((productId: string) => { setItems((prev) => prev.filter((item) => item.id !== productId)); }, []);
+  const updateQuantity = useCallback((productId: string, quantity: number) => { if (quantity <= 0) { setItems((prev) => prev.filter((item) => item.id !== productId)); return; } setItems((prev) => prev.map((item) => item.id === productId ? { ...item, quantity } : item)); }, []);
   const clearCart = useCallback(() => setItems([]), []);
-
-  const addOrder = useCallback((order: Order) => {
-    setOrders((prev) => [order, ...prev]);
-    setItems([]);
-  }, []);
-
-  const completeOrder = useCallback((orderId: string) => {
-    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "completed" } : o));
-  }, []);
-
-  const cancelOrder = useCallback((orderId: string) => {
-    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "cancelled" } : o));
-  }, []);
-
-  const addProduct = useCallback((product: Product) => {
-    setProducts((prev) => [...prev, product]);
-  }, []);
-
-  const updateProduct = useCallback((id: string, data: Partial<Product>) => {
-    setProducts((prev) => prev.map((p) => p.id === id ? { ...p, ...data } : p));
-  }, []);
-
-  const removeProduct = useCallback((id: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id));
-  }, []);
+  const addOrder = useCallback((order: Order) => { setOrders((prev) => [order, ...prev]); setItems([]); }, []);
+  const completeOrder = useCallback((orderId: string) => { setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "completed" } : o)); }, []);
+  const cancelOrder = useCallback((orderId: string) => { setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "cancelled" } : o)); }, []);
+  const addProduct = useCallback((product: Product) => { setProducts((prev) => [...prev, product]); }, []);
+  const updateProduct = useCallback((id: string, data: Partial<Product>) => { setProducts((prev) => prev.map((p) => p.id === id ? { ...p, ...data } : p)); }, []);
+  const removeProduct = useCallback((id: string) => { setProducts((prev) => prev.filter((p) => p.id !== id)); }, []);
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   return (
-    <CartContext.Provider
-      value={{
-        items, orders, products,
-        addItem, removeItem, updateQuantity, clearCart,
-        addOrder, completeOrder, cancelOrder,
-        addProduct, updateProduct, removeProduct,
-        totalItems, totalPrice,
-      }}
-    >
+    <CartContext.Provider value={{ items, orders, products, addItem, removeItem, updateQuantity, clearCart, addOrder, completeOrder, cancelOrder, addProduct, updateProduct, removeProduct, totalItems, totalPrice }}>
       {children}
     </CartContext.Provider>
   );

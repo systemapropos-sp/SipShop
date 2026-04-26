@@ -26,38 +26,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<UserRole>("client");
   const [customers, setCustomers] = useState<Customer[]>([
-    {
-      id: "c1",
-      name: "Carlos Mendez",
-      phone: "+1 809 555 1234",
-      email: "carlos@email.com",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=carlos",
-      notes: "Cliente frecuente, prefiere líquidos de menta",
-      ordersCount: 8,
-    },
-    {
-      id: "c2",
-      name: "Ana Rodriguez",
-      phone: "+1 809 555 5678",
-      email: "ana@email.com",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=ana",
-      notes: "Le gustan los sabores frutales",
-      ordersCount: 5,
-    },
-    {
-      id: "c3",
-      name: "Luis Peralta",
-      phone: "+1 809 555 9012",
-      email: "luis@email.com",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=luis",
-      notes: "Compra coils cada mes",
-      ordersCount: 12,
-    },
+    { id: "c1", name: "Miguel Santos", phone: "+1 809 555 1234", email: "miguel@email.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=miguel", notes: "Prefiere whisky y ron", ordersCount: 6 },
+    { id: "c2", name: "Laura Fernandez", phone: "+1 809 555 5678", email: "laura@email.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=laura", notes: "Le gusta el vino tinto", ordersCount: 4 },
+    { id: "c3", name: "Pedro Alvarez", phone: "+1 809 555 9012", email: "pedro@email.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=pedro", notes: "Compra cervezas craft cada semana", ordersCount: 10 },
   ]);
 
   const addCustomer = (c: Customer) => setCustomers((prev) => [...prev, c]);
-  const updateCustomer = (id: string, data: Partial<Customer>) =>
-    setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...data } : c)));
+  const updateCustomer = (id: string, data: Partial<Customer>) => setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...data } : c)));
   const removeCustomer = (id: string) => setCustomers((prev) => prev.filter((c) => c.id !== id));
 
   return (
