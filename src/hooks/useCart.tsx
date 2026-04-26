@@ -1,72 +1,189 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
-import type { Product } from "@/types/menu";
-import { products as initialProducts } from "@/types/menu";
-
-export interface CartItem extends Product {
-  quantity: number;
-}
-
-export interface Order {
-  id: string;
-  items: CartItem[];
-  total: number;
-  paymentMethod: "cash" | "transfer";
-  status: "pending" | "completed" | "cancelled";
-  date: string;
-  customerName?: string;
-}
+import type { CartItem, Product, Order } from "../types/menu";
+import { initialProducts } from "../types/menu";
 
 interface CartContextType {
   items: CartItem[];
-  orders: Order[];
   products: Product[];
+  orders: Order[];
   addItem: (product: Product) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  addOrder: (order: Order) => void;
-  completeOrder: (orderId: string) => void;
-  cancelOrder: (orderId: string) => void;
-  addProduct: (product: Product) => void;
+  addOrder: (order: Omit<Order, "id" | "status" | "createdAt">) => string;
+  completeOrder: (id: string) => void;
+  cancelOrder: (id: string) => void;
+  addProduct: (product: Omit<Product, "id">) => void;
   updateProduct: (id: string, data: Partial<Product>) => void;
   removeProduct: (id: string) => void;
-  totalItems: number;
-  totalPrice: number;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+const CartContext = createContext<CartContextType | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [orders, setOrders] = useState<Order[]>([
-    { id: "ORD-001", items: [{ ...initialProducts[0], quantity: 2 }, { ...initialProducts[2], quantity: 1 }], total: 2700, paymentMethod: "cash", status: "pending", date: "Hoy, 15:30", customerName: "Miguel S." },
-    { id: "ORD-002", items: [{ ...initialProducts[1], quantity: 1 }], total: 650, paymentMethod: "transfer", status: "completed", date: "Ayer, 19:00", customerName: "Laura F." },
-  ]);
+  const [items, setItems] = useState<CartItem[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("sipshop_cart");
+      if (saved) return JSON.parse(saved);
+    }
+    return [];
+  });
 
-  const addItem = useCallback((product: Product) => { setItems((prev) => { const existing = prev.find((item) => item.id === product.id); if (existing) return prev.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item); return [...prev, { ...product, quantity: 1 }]; }); }, []);
-  const removeItem = useCallback((productId: string) => { setItems((prev) => prev.filter((item) => item.id !== productId)); }, []);
-  const updateQuantity = useCallback((productId: string, quantity: number) => { if (quantity <= 0) { setItems((prev) => prev.filter((item) => item.id !== productId)); return; } setItems((prev) => prev.map((item) => item.id === productId ? { ...item, quantity } : item)); }, []);
-  const clearCart = useCallback(() => setItems([]), []);
-  const addOrder = useCallback((order: Order) => { setOrders((prev) => [order, ...prev]); setItems([]); }, []);
-  const completeOrder = useCallback((orderId: string) => { setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "completed" } : o)); }, []);
-  const cancelOrder = useCallback((orderId: string) => { setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "cancelled" } : o)); }, []);
-  const addProduct = useCallback((product: Product) => { setProducts((prev) => [...prev, product]); }, []);
-  const updateProduct = useCallback((id: string, data: Partial<Product>) => { setProducts((prev) => prev.map((p) => p.id === id ? { ...p, ...data } : p)); }, []);
-  const removeProduct = useCallback((id: string) => { setProducts((prev) => prev.filter((p) => p.id !== id)); }, []);
+  const [products, setProducts] = useState<Product[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("sipshop_products");
+      if (saved) return JSON.parse(saved);
+    }
+    return initialProducts;
+  });
 
-  const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
-  const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const [orders, setOrders] = useState<Order[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("sipshop_orders");
+      if (saved) return JSON.parse(saved);
+    }
+    return [
+      {
+        id: "o1",
+        items: [{ product: initialProducts[0], quantity: 2 }],
+        total: 90,
+        customerName: "María López",
+        customerPhone: "8095550101",
+        address: "Calle Principal #42",
+        paymentMethod: "cash",
+        status: "completed",
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+      },
+      {
+        id: "o2",
+        items: [{ product: initialProducts[4], quantity: 1 }, { product: initialProducts[6], quantity: 3 }],
+        total: 345,
+        customerName: "Carlos Pérez",
+        customerPhone: "8095550202",
+        address: "Av. Libertad #15",
+        paymentMethod: "transfer",
+        status: "pending",
+        createdAt: new Date().toISOString(),
+      },
+    ];
+  });
+
+  const persistCart = useCallback((next: CartItem[]) => {
+    setItems(next);
+    localStorage.setItem("sipshop_cart", JSON.stringify(next));
+  }, []);
+
+  const persistProducts = useCallback((next: Product[]) => {
+    setProducts(next);
+    localStorage.setItem("sipshop_products", JSON.stringify(next));
+  }, []);
+
+  const persistOrders = useCallback((next: Order[]) => {
+    setOrders(next);
+    localStorage.setItem("sipshop_orders", JSON.stringify(next));
+  }, []);
+
+  const addItem = useCallback((product: Product) => {
+    setItems((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      let next: CartItem[];
+      if (existing) {
+        next = prev.map((i) =>
+          i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i
+        );
+      } else {
+        next = [...prev, { product, quantity: 1 }];
+      }
+      localStorage.setItem("sipshop_cart", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const removeItem = useCallback((productId: string) => {
+    setItems((prev) => {
+      const next = prev.filter((i) => i.product.id !== productId);
+      localStorage.setItem("sipshop_cart", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const updateQuantity = useCallback((productId: string, quantity: number) => {
+    setItems((prev) => {
+      const next = quantity <= 0
+        ? prev.filter((i) => i.product.id !== productId)
+        : prev.map((i) => (i.product.id === productId ? { ...i, quantity } : i));
+      localStorage.setItem("sipshop_cart", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const clearCart = useCallback(() => {
+    persistCart([]);
+  }, [persistCart]);
+
+  const addOrder = useCallback((order: Omit<Order, "id" | "status" | "createdAt">) => {
+    const newOrder: Order = {
+      ...order,
+      id: `o_${Date.now()}`,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    persistOrders([newOrder, ...orders]);
+    return newOrder.id;
+  }, [orders, persistOrders]);
+
+  const completeOrder = useCallback((id: string) => {
+    const updated = orders.map((o) => (o.id === id ? { ...o, status: "completed" as const } : o));
+    persistOrders(updated);
+  }, [orders, persistOrders]);
+
+  const cancelOrder = useCallback((id: string) => {
+    const updated = orders.map((o) => (o.id === id ? { ...o, status: "cancelled" as const } : o));
+    persistOrders(updated);
+  }, [orders, persistOrders]);
+
+  const addProduct = useCallback((product: Omit<Product, "id">) => {
+    const newProduct: Product = {
+      ...product,
+      id: `p_${Date.now()}`,
+    };
+    persistProducts([...products, newProduct]);
+  }, [products, persistProducts]);
+
+  const updateProduct = useCallback((id: string, data: Partial<Product>) => {
+    const updated = products.map((p) => (p.id === id ? { ...p, ...data } : p));
+    persistProducts(updated);
+  }, [products, persistProducts]);
+
+  const removeProduct = useCallback((id: string) => {
+    persistProducts(products.filter((p) => p.id !== id));
+  }, [products, persistProducts]);
 
   return (
-    <CartContext.Provider value={{ items, orders, products, addItem, removeItem, updateQuantity, clearCart, addOrder, completeOrder, cancelOrder, addProduct, updateProduct, removeProduct, totalItems, totalPrice }}>
+    <CartContext.Provider
+      value={{
+        items,
+        products,
+        orders,
+        addItem,
+        removeItem,
+        updateQuantity,
+        clearCart,
+        addOrder,
+        completeOrder,
+        cancelOrder,
+        addProduct,
+        updateProduct,
+        removeProduct,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );
 }
 
 export function useCart() {
-  const context = useContext(CartContext);
-  if (!context) throw new Error("useCart must be used within a CartProvider");
-  return context;
+  const ctx = useContext(CartContext);
+  if (!ctx) throw new Error("useCart must be inside CartProvider");
+  return ctx;
 }

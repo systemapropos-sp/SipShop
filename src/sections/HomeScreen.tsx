@@ -1,88 +1,142 @@
-import { useCart } from "@/hooks/useCart";
-import { useAuth } from "@/hooks/useAuth";
-import { ShoppingBag, Truck, Shield, Zap, ChevronRight, QrCode, User } from "lucide-react";
+import { useState } from "react";
+import { useCart } from "../hooks/useCart";
+import { categories, type Product } from "../types/menu";
+import { Star, ShoppingCart, Plus, Sparkles } from "lucide-react";
 
-export default function HomeScreen({ onNavigate, onOpenQr }: { onNavigate: (tab: string) => void; onOpenQr: () => void }) {
-  const { addItem, products } = useCart();
-  const { setRole } = useAuth();
-  const popular = products.filter((p) => p.popular);
+interface HomeScreenProps {
+  onNavigate: (tab: string, categoryId?: string) => void;
+  onOpenQR: () => void;
+}
+
+export function HomeScreen({ onNavigate, onOpenQR }: HomeScreenProps) {
+  const { products, addItem } = useCart();
+  const popularProducts = products.filter((p) => p.popular).slice(0, 6);
+  const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
+
+  const handleAdd = (product: Product) => {
+    addItem(product);
+    setAddedIds((prev) => new Set(prev).add(product.id));
+    setTimeout(() => {
+      setAddedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(product.id);
+        return next;
+      });
+    }, 1500);
+  };
 
   return (
-    <div className="h-full overflow-y-auto no-scrollbar bg-[#0B162C]">
-      <div className="relative h-48 bg-[#0F1D3A] rounded-b-3xl overflow-hidden">
-        <img src="/hero-bg.jpg" alt="DrinkVault" className="w-full h-full object-cover opacity-60" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0B162C]/95 via-[#0B162C]/80 to-transparent" />
-        <div className="absolute inset-0 flex flex-col justify-center p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[#00D4FF] text-[10px] font-bold tracking-widest uppercase mb-1 block">Licores & Bebidas</span>
-              <h2 className="text-white text-2xl font-bold leading-tight" style={{ fontFamily: 'DM Sans, sans-serif' }}>DrinkVault</h2>
-              <p className="text-white/50 text-xs mt-1 max-w-[200px]">Bebidas premium a tu puerta</p>
+    <div className="min-h-full pb-24">
+      {/* Hero */}
+      <div className="relative h-52 overflow-hidden rounded-b-[2rem]">
+        <img src="/hero-bg.jpg" alt="SipShop" className="w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#2D2319]/70 via-[#2D2319]/20 to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 p-5">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-8 h-8 rounded-full bg-[#FFB800] flex items-center justify-center">
+              <Sparkles size={16} className="text-white" />
             </div>
-            <button onClick={onOpenQr} className="w-10 h-10 bg-[#00D4FF]/10 rounded-xl flex items-center justify-center border border-[#00D4FF]/20">
-              <QrCode className="w-5 h-5 text-[#00D4FF]" />
-            </button>
+            <span className="text-[#FFB800] text-xs font-bold uppercase tracking-wider">SipShop</span>
           </div>
+          <h1 className="text-2xl font-extrabold text-white leading-tight" style={{ fontFamily: "var(--font-heading)" }}>
+            Bebidas que refrescan<br />tu día
+          </h1>
+          <p className="text-white/80 text-sm mt-1">Refrescos, jugos, energizantes y más</p>
+        </div>
+        <button
+          onClick={onOpenQR}
+          className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center"
+        >
+          <ShoppingCart size={18} className="text-white" />
+        </button>
+      </div>
+
+      {/* Categories */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>Categorías</h2>
+        </div>
+        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => onNavigate("catalog", cat.id)}
+              className="flex flex-col items-center gap-2 min-w-[72px] shrink-0 group"
+            >
+              <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-md group-active:scale-95 transition-transform border-2 border-transparent group-hover:border-[#FFB800]">
+                <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
+              </div>
+              <span className="text-xs font-semibold text-[#2D2319] text-center leading-tight">{cat.name}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="px-5 pt-5 pb-28 space-y-6">
-        <button onClick={() => setRole("vendor")} className="w-full bg-[#0F1D3A] rounded-2xl p-4 flex items-center gap-3 border border-[#00D4FF]/10 hover:border-[#00D4FF]/30 transition-colors">
-          <div className="w-10 h-10 bg-[#00D4FF]/10 rounded-xl flex items-center justify-center">
-            <User className="w-5 h-5 text-[#00D4FF]" />
-          </div>
-          <div className="text-left flex-1">
-            <h4 className="text-white text-sm font-semibold">Modo Cliente</h4>
-            <p className="text-white/40 text-xs">Toca para cambiar a modo vendedor</p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-white/20" />
-        </button>
-
-        <div className="flex gap-2.5">
-          {[{ icon: Truck, label: "Envio gratis", sub: "+ $800" }, { icon: Shield, label: "Garantia", sub: "30 dias" }, { icon: Zap, label: "Entrega", sub: "Express" }].map((feat, i) => (
-            <div key={i} className="flex-1 bg-[#0F1D3A] rounded-2xl p-3 flex flex-col items-center text-center gap-1 border border-[#00D4FF]/10">
-              <feat.icon className="w-4 h-4 text-[#00D4FF]" />
-              <span className="text-white text-[11px] font-semibold">{feat.label}</span>
-              <span className="text-white/40 text-[9px]">{feat.sub}</span>
+      {/* Popular Products */}
+      <div className="px-4 mt-6">
+        <div className="flex items-center gap-2 mb-3">
+          <Star size={18} className="text-[#FFB800] fill-[#FFB800]" />
+          <h2 className="text-lg font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>Más Pedidos</h2>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {popularProducts.map((product) => (
+            <div
+              key={product.id}
+              className="bg-white rounded-2xl overflow-hidden shadow-sm border border-[#F0E6D6] active:scale-[0.98] transition-transform"
+              onClick={() => onNavigate("catalog", product.categoryId)}
+            >
+              <div className="relative h-28">
+                <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                {product.popular && (
+                  <div className="absolute top-2 left-2 bg-[#FFB800] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    POPULAR
+                  </div>
+                )}
+              </div>
+              <div className="p-3">
+                <h3 className="text-sm font-bold text-[#2D2319] truncate">{product.name}</h3>
+                <p className="text-[#8B7E6A] text-xs line-clamp-1 mt-0.5">{product.description}</p>
+                <div className="flex items-center justify-between mt-2">
+                  <span className="text-[#FF6B35] font-extrabold text-sm">${product.price}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAdd(product);
+                    }}
+                    className="w-7 h-7 rounded-full flex items-center justify-center transition-colors"
+                    style={{ background: addedIds.has(product.id) ? "#7ED321" : "#FFB800" }}
+                  >
+                    {addedIds.has(product.id) ? (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    ) : (
+                      <Plus size={14} className="text-white" />
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
           ))}
         </div>
+      </div>
 
-        <div>
-          <h3 className="text-white text-base font-bold mb-3" style={{ fontFamily: 'DM Sans, sans-serif' }}>Categorias</h3>
-          <div className="grid grid-cols-5 gap-2">
-            {[{ name: "Cerveza", img: "/products/cerveza.jpg" }, { name: "Vino", img: "/products/vino.jpg" }, { name: "Whisky", img: "/products/whisky.jpg" }, { name: "Ron", img: "/products/ron.jpg" }, { name: "Vodka", img: "/products/vodka.jpg" }].map((cat) => (
-              <button key={cat.name} onClick={() => onNavigate("catalog")} className="flex flex-col items-center gap-1.5">
-                <div className="w-14 h-14 rounded-2xl overflow-hidden bg-[#0F1D3A] ring-1 ring-[#00D4FF]/10">
-                  <img src={cat.img} alt={cat.name} className="w-full h-full object-cover" />
-                </div>
-                <span className="text-[10px] text-white/50 font-medium">{cat.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-white text-base font-bold" style={{ fontFamily: 'DM Sans, sans-serif' }}>Populares</h3>
-            <button onClick={() => onNavigate("catalog")} className="text-[#00D4FF] text-xs font-semibold flex items-center gap-0.5">Ver todo <ChevronRight className="w-3.5 h-3.5" /></button>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {popular.map((product) => (
-              <div key={product.id} className="bg-[#0F1D3A] rounded-2xl overflow-hidden border border-[#00D4FF]/10">
-                <div className="relative aspect-square">
-                  <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
-                  <button onClick={() => addItem(product)} className="absolute bottom-2 right-2 w-8 h-8 bg-[#00D4FF] hover:bg-[#00BBE0] rounded-full flex items-center justify-center shadow-md shadow-[#00D4FF]/20 transition-colors">
-                    <ShoppingBag className="w-4 h-4 text-[#0B162C]" />
-                  </button>
-                </div>
-                <div className="p-3">
-                  <h4 className="text-white text-sm font-semibold truncate">{product.name}</h4>
-                  <p className="text-white/30 text-[10px] line-clamp-2 mt-0.5">{product.description}</p>
-                  <span className="text-[#00D4FF] font-bold text-sm mt-1 block">${product.price}</span>
-                </div>
-              </div>
-            ))}
+      {/* Promo Banner */}
+      <div className="px-4 mt-6 mb-4">
+        <div className="rounded-2xl overflow-hidden relative h-28">
+          <img src="/products/smoothies.jpg" alt="Promo" className="w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FFB800]/90 to-[#FF6B35]/70" />
+          <div className="absolute inset-0 flex flex-col justify-center px-5">
+            <span className="text-white/90 text-xs font-bold uppercase tracking-wider">Promoción</span>
+            <p className="text-white font-extrabold text-base mt-0.5" style={{ fontFamily: "var(--font-heading)" }}>
+              2 Smoothies por $250
+            </p>
+            <button
+              onClick={() => onNavigate("catalog", "smoothies")}
+              className="mt-2 bg-white text-[#FF6B35] text-xs font-bold px-3 py-1.5 rounded-full w-fit"
+            >
+              Ver oferta
+            </button>
           </div>
         </div>
       </div>

@@ -1,216 +1,488 @@
-import { useState, useRef } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import { useCart } from "@/hooks/useCart";
-import { categories } from "@/types/menu";
-import type { Product } from "@/types/menu";
-import { DollarSign, ShoppingCart, ArrowUpRight, ArrowDownRight, User, CheckCircle, XCircle, QrCode, Plus, Pencil, Trash2, X, Save, Search, Users, ChevronLeft, ImageIcon } from "lucide-react";
+import { useState } from "react";
+import { useCart } from "../hooks/useCart";
+import { useAuth } from "../hooks/useAuth";
+import { categories, type Product } from "../types/menu";
+import {
+  LayoutDashboard, Package, Users, ClipboardList, ArrowLeft,
+  Plus, Search, Trash2, Edit3, CheckCircle, XCircle, Clock, Save, X
+} from "lucide-react";
 
-type VendorTab = "dashboard" | "products" | "customers";
+type VendorTab = "dashboard" | "products" | "customers" | "orders";
 
-export default function VendorScreen({ onOpenQr }: { onOpenQr: () => void }) {
-  const { setRole, customers, addCustomer, updateCustomer, removeCustomer } = useAuth();
-  const { orders, completeOrder, cancelOrder, products, addProduct, updateProduct, removeProduct } = useCart();
-  const [activeTab, setActiveTab] = useState<VendorTab>("dashboard");
-  const [productForm, setProductForm] = useState<Product | null>(null);
-  const [customerForm, setCustomerForm] = useState<typeof customers[0] | null>(null);
-  const [searchProduct, setSearchProduct] = useState("");
-  const [searchCustomer, setSearchCustomer] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const customerFileRef = useRef<HTMLInputElement>(null);
+interface VendorScreenProps {
+  onBack: () => void;
+}
 
-  const pendingOrders = orders.filter((o) => o.status === "pending");
-  const completedOrders = orders.filter((o) => o.status === "completed");
-  const todayRevenue = completedOrders.filter((o) => o.date.startsWith("Hoy")).reduce((sum, o) => sum + o.total, 0);
-  const weekRevenue = completedOrders.reduce((sum, o) => sum + o.total, 0);
+export function VendorScreen({ onBack }: VendorScreenProps) {
+  const { role, setRole } = useAuth();
+  const { products, orders, addProduct, updateProduct, removeProduct, completeOrder, cancelOrder } = useCart();
+  const { customers, addCustomer, updateCustomer, removeCustomer } = useAuth();
+  const [tab, setTab] = useState<VendorTab>("dashboard");
+  const [search, setSearch] = useState("");
 
-  const filteredProducts = products.filter((p) => p.name.toLowerCase().includes(searchProduct.toLowerCase()) || p.description.toLowerCase().includes(searchProduct.toLowerCase()));
-  const filteredCustomers = customers.filter((c) => c.name.toLowerCase().includes(searchCustomer.toLowerCase()) || c.phone.includes(searchCustomer));
+  // Product form state
+  const [editingProduct, setEditingProduct] = useState<Partial<Product> & { id?: string } | null>(null);
+  const [productImageFile, setProductImageFile] = useState<string>("");
+
+  // Customer form state
+  const [editingCustomer, setEditingCustomer] = useState<{ id?: string; name: string; phone: string; email: string; address: string } | null>(null);
+  const [customerAvatarFile, setCustomerAvatarFile] = useState<string>("");
+
+  if (role !== "vendor") {
+    return (
+      <div className="min-h-full flex flex-col items-center justify-center px-6 pb-24">
+        <div className="w-16 h-16 rounded-full bg-[#FFB800]/10 flex items-center justify-center mb-4">
+          <LayoutDashboard size={28} className="text-[#FFB800]" />
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>Modo Vendedor</h2>
+        <p className="text-sm text-[#8B7E6A] text-center mt-1 mb-6">Activa el modo vendedor para gestionar tu tienda</p>
+        <button
+          onClick={() => setRole("vendor")}
+          className="h-12 px-6 rounded-full text-white font-bold text-sm"
+          style={{ background: "linear-gradient(135deg, #FFB800 0%, #FF6B35 100%)", fontFamily: "var(--font-heading)" }}
+        >
+          Activar modo vendedor
+        </button>
+      </div>
+    );
+  }
+
+  const totalSales = orders.filter((o) => o.status === "completed").reduce((s, o) => s + o.total, 0);
+  const pendingOrders = orders.filter((o) => o.status === "pending").length;
+  const totalProducts = products.length;
+  const totalCustomers = customers.length;
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, setter: (url: string) => void) => {
     const file = e.target.files?.[0];
-    if (file) { const url = URL.createObjectURL(file); setter(url); }
+    if (file) {
+      const url = URL.createObjectURL(file);
+      setter(url);
+    }
   };
-
-  const saveProduct = () => {
-    if (!productForm) return;
-    if (products.find((p) => p.id === productForm.id)) updateProduct(productForm.id, productForm);
-    else addProduct(productForm);
-    setProductForm(null);
-  };
-
-  const saveCustomer = () => {
-    if (!customerForm) return;
-    if (customers.find((c) => c.id === customerForm.id)) updateCustomer(customerForm.id, customerForm);
-    else addCustomer(customerForm);
-    setCustomerForm(null);
-  };
-
-  const deleteProduct = (id: string) => { if (confirm("Eliminar producto?")) removeProduct(id); };
-  const deleteCustomer = (id: string) => { if (confirm("Eliminar cliente?")) removeCustomer(id); };
-
-  const newProduct = (): Product => ({ id: "prod-" + Date.now().toString().slice(-4), name: "", description: "", price: 0, image: "", category: "cerveza", stock: 0 });
-  const newCustomer = () => ({ id: "c-" + Date.now().toString().slice(-4), name: "", phone: "", email: "", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=" + Date.now(), notes: "", ordersCount: 0 });
-
-  if (productForm) {
-    return (
-      <div className="h-full flex flex-col bg-[#0B162C]">
-        <div className="px-5 pt-5 pb-3 flex items-center gap-3">
-          <button onClick={() => setProductForm(null)} className="w-9 h-9 bg-[#0F1D3A] rounded-xl flex items-center justify-center border border-[#00D4FF]/10"><ChevronLeft className="w-4 h-4 text-white" /></button>
-          <h2 className="text-xl font-bold text-white">{productForm.name ? "Editar" : "Nuevo"} Producto</h2>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 pb-6 no-scrollbar space-y-4">
-          <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10">
-            <label className="text-white text-sm font-semibold mb-2 block">Imagen</label>
-            {productForm.image ? (
-              <div className="relative"><img src={productForm.image} alt="Preview" className="w-full h-40 object-cover rounded-xl" /><button onClick={() => setProductForm({ ...productForm, image: "" })} className="absolute top-2 right-2 w-7 h-7 bg-[#0B162C] rounded-full flex items-center justify-center"><X className="w-3.5 h-3.5 text-red-500" /></button></div>
-            ) : (
-              <button onClick={() => fileInputRef.current?.click()} className="w-full h-40 bg-[#0B162C] rounded-xl flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[#00D4FF]/20"><ImageIcon className="w-8 h-8 text-white/20" /><span className="text-white/40 text-xs">Toca para subir imagen</span></button>
-            )}
-            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, (url) => setProductForm({ ...productForm, image: url }))} />
-          </div>
-          <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10 space-y-3">
-            <div><label className="text-white text-sm font-semibold mb-1 block">Nombre</label><input value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="Nombre del producto" /></div>
-            <div><label className="text-white text-sm font-semibold mb-1 block">Descripcion</label><textarea value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} className="w-full h-20 bg-[#0B162C] rounded-xl p-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 resize-none border border-[#00D4FF]/10" placeholder="Descripcion" /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-white text-sm font-semibold mb-1 block">Precio</label><input type="number" value={productForm.price || ""} onChange={(e) => setProductForm({ ...productForm, price: Number(e.target.value) })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="0" /></div>
-              <div><label className="text-white text-sm font-semibold mb-1 block">Stock</label><input type="number" value={productForm.stock || ""} onChange={(e) => setProductForm({ ...productForm, stock: Number(e.target.value) })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="0" /></div>
-            </div>
-            <div><label className="text-white text-sm font-semibold mb-1 block">Categoria</label><select value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10">{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-          </div>
-          <button onClick={saveProduct} className="w-full h-12 bg-[#00D4FF] text-[#0B162C] font-bold rounded-xl text-sm shadow-lg shadow-[#00D4FF]/20 flex items-center justify-center gap-2"><Save className="w-4 h-4" /> Guardar Producto</button>
-        </div>
-      </div>
-    );
-  }
-
-  if (customerForm) {
-    return (
-      <div className="h-full flex flex-col bg-[#0B162C]">
-        <div className="px-5 pt-5 pb-3 flex items-center gap-3">
-          <button onClick={() => setCustomerForm(null)} className="w-9 h-9 bg-[#0F1D3A] rounded-xl flex items-center justify-center border border-[#00D4FF]/10"><ChevronLeft className="w-4 h-4 text-white" /></button>
-          <h2 className="text-xl font-bold text-white">{customerForm.name ? "Editar" : "Nuevo"} Cliente</h2>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 pb-6 no-scrollbar space-y-4">
-          <div className="flex flex-col items-center">
-            <div className="relative">
-              {customerForm.avatar ? <img src={customerForm.avatar} alt="Avatar" className="w-24 h-24 rounded-full object-cover ring-4 ring-[#00D4FF]/20" /> : <div className="w-24 h-24 rounded-full bg-[#0F1D3A] flex items-center justify-center ring-4 ring-[#00D4FF]/20"><Users className="w-10 h-10 text-white/20" /></div>}
-              <button onClick={() => customerFileRef.current?.click()} className="absolute bottom-0 right-0 w-8 h-8 bg-[#00D4FF] rounded-full flex items-center justify-center shadow-md"><ImageIcon className="w-4 h-4 text-[#0B162C]" /></button>
-              <input ref={customerFileRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, (url) => setCustomerForm({ ...customerForm, avatar: url }))} />
-            </div>
-          </div>
-          <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10 space-y-3">
-            <div><label className="text-white text-sm font-semibold mb-1 block">Nombre</label><input value={customerForm.name} onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="Nombre completo" /></div>
-            <div><label className="text-white text-sm font-semibold mb-1 block">Telefono</label><input value={customerForm.phone} onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="+1 809 555 0000" /></div>
-            <div><label className="text-white text-sm font-semibold mb-1 block">Email</label><input value={customerForm.email} onChange={(e) => setCustomerForm({ ...customerForm, email: e.target.value })} className="w-full h-10 bg-[#0B162C] rounded-xl px-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 border border-[#00D4FF]/10" placeholder="email@ejemplo.com" /></div>
-            <div><label className="text-white text-sm font-semibold mb-1 block">Notas</label><textarea value={customerForm.notes} onChange={(e) => setCustomerForm({ ...customerForm, notes: e.target.value })} className="w-full h-20 bg-[#0B162C] rounded-xl p-3 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30 resize-none border border-[#00D4FF]/10" placeholder="Notas sobre el cliente..." /></div>
-          </div>
-          <button onClick={saveCustomer} className="w-full h-12 bg-[#00D4FF] text-[#0B162C] font-bold rounded-xl text-sm shadow-lg shadow-[#00D4FF]/20 flex items-center justify-center gap-2"><Save className="w-4 h-4" /> Guardar Cliente</button>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="h-full flex flex-col bg-[#0B162C]">
-      <div className="px-5 pt-5 pb-2">
-        <div className="flex items-center justify-between mb-3">
-          <div><h2 className="text-white text-2xl font-bold">Panel Vendedor</h2><p className="text-white/40 text-xs mt-0.5">Gestion de tu tienda</p></div>
-          <button onClick={() => setRole("client")} className="px-4 py-2 bg-[#00D4FF]/10 text-[#00D4FF] text-xs font-semibold rounded-full border border-[#00D4FF]/30 hover:bg-[#00D4FF]/20 transition-colors flex items-center gap-1.5"><User className="w-3.5 h-3.5" /> Modo Cliente</button>
+    <div className="min-h-full pb-24">
+      {/* Header */}
+      <div className="sticky top-0 z-20 bg-[#FFF8F0]/95 backdrop-blur-md px-4 pt-4 pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button onClick={onBack} className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center text-[#2D2319]">
+              <ArrowLeft size={18} />
+            </button>
+            <h1 className="text-xl font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>Panel Vendedor</h1>
+          </div>
+          <button
+            onClick={() => setRole("client")}
+            className="text-xs font-bold text-[#FF6B35] px-3 py-1.5 rounded-full bg-[#FF6B35]/10"
+          >
+            Salir
+          </button>
         </div>
-        <div className="flex gap-2">
-          {(["dashboard", "products", "customers"] as VendorTab[]).map((t) => (
-            <button key={t} onClick={() => setActiveTab(t)} className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${activeTab === t ? "bg-[#00D4FF] text-[#0B162C]" : "bg-[#0F1D3A] text-white/50 border border-[#00D4FF]/10"}`}>{t === "dashboard" ? "Dashboard" : t === "products" ? "Productos" : "Clientes"}</button>
+      </div>
+
+      {/* Vendor Navigation */}
+      <div className="px-4 mt-2">
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { key: "dashboard" as VendorTab, label: "Resumen", icon: LayoutDashboard },
+            { key: "products" as VendorTab, label: "Productos", icon: Package },
+            { key: "customers" as VendorTab, label: "Clientes", icon: Users },
+            { key: "orders" as VendorTab, label: "Pedidos", icon: ClipboardList },
+          ].map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`flex flex-col items-center gap-1 py-2.5 rounded-xl transition-colors ${
+                tab === t.key ? "bg-[#FFB800] text-white" : "bg-white text-[#8B7E6A] border border-[#F0E6D6]"
+              }`}
+            >
+              <t.icon size={18} />
+              <span className="text-[10px] font-bold">{t.label}</span>
+            </button>
           ))}
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-5 pb-6 no-scrollbar">
-        {activeTab === "dashboard" && (
-          <div className="space-y-5 pt-3">
-            <button onClick={onOpenQr} className="w-full bg-[#0F1D3A] rounded-2xl p-4 flex items-center gap-3 border border-[#00D4FF]/10 hover:border-[#00D4FF]/30 transition-colors">
-              <div className="w-10 h-10 bg-[#00D4FF]/10 rounded-xl flex items-center justify-center"><QrCode className="w-5 h-5 text-[#00D4FF]" /></div>
-              <div className="text-left flex-1"><h4 className="text-white text-sm font-semibold">Compartir QR</h4><p className="text-white/40 text-xs">Muestra el QR para que clientes escaneen</p></div>
-            </button>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10"><div className="flex items-center gap-2 mb-2"><div className="w-8 h-8 bg-[#00D4FF]/10 rounded-lg flex items-center justify-center"><DollarSign className="w-4 h-4 text-[#00D4FF]" /></div><span className="text-white/40 text-xs">Hoy</span></div><span className="text-white text-xl font-bold">${todayRevenue}</span><div className="flex items-center gap-0.5 mt-1"><ArrowUpRight className="w-3 h-3 text-[#00D4FF]" /><span className="text-[#00D4FF] text-[10px] font-medium">+{completedOrders.length} ventas</span></div></div>
-              <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10"><div className="flex items-center gap-2 mb-2"><div className="w-8 h-8 bg-orange-500/10 rounded-lg flex items-center justify-center"><ShoppingCart className="w-4 h-4 text-orange-500" /></div><span className="text-white/40 text-xs">Pendientes</span></div><span className="text-white text-xl font-bold">{pendingOrders.length}</span><div className="flex items-center gap-0.5 mt-1"><ArrowDownRight className="w-3 h-3 text-orange-500" /><span className="text-orange-500 text-[10px] font-medium">Por entregar</span></div></div>
-              <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10"><div className="flex items-center gap-2 mb-2"><div className="w-8 h-8 bg-[#00D4FF]/10 rounded-lg flex items-center justify-center"><DollarSign className="w-4 h-4 text-[#00D4FF]" /></div><span className="text-white/40 text-xs">Semana</span></div><span className="text-white text-xl font-bold">${weekRevenue}</span></div>
-              <div className="bg-[#0F1D3A] rounded-2xl p-4 border border-[#00D4FF]/10"><div className="flex items-center gap-2 mb-2"><div className="w-8 h-8 bg-blue-500/10 rounded-lg flex items-center justify-center"><Users className="w-4 h-4 text-blue-500" /></div><span className="text-white/40 text-xs">Clientes</span></div><span className="text-white text-xl font-bold">{customers.length}</span></div>
+
+      {/* Dashboard */}
+      {tab === "dashboard" && (
+        <div className="px-4 mt-4 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-[#FFB800]/10 flex items-center justify-center mb-2">
+                <LayoutDashboard size={20} className="text-[#FFB800]" />
+              </div>
+              <p className="text-2xl font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>${totalSales}</p>
+              <p className="text-xs text-[#8B7E6A] font-medium">Ventas totales</p>
             </div>
-            <div>
-              <h3 className="text-white text-sm font-bold mb-2 flex items-center gap-2">Ordenes Pendientes {pendingOrders.length > 0 && <span className="text-[10px] bg-orange-500/10 text-orange-500 px-2 py-0.5 rounded-full">{pendingOrders.length}</span>}</h3>
-              {pendingOrders.length === 0 ? (
-                <div className="bg-[#0F1D3A] rounded-2xl p-6 text-center border border-[#00D4FF]/10"><CheckCircle className="w-8 h-8 text-[#00D4FF] mx-auto mb-2" /><p className="text-white/40 text-sm">Sin ordenes pendientes</p></div>
-              ) : (
-                <div className="space-y-2">
-                  {pendingOrders.map((order) => (
-                    <div key={order.id} className="bg-[#0F1D3A] rounded-2xl p-3 border border-[#00D4FF]/10">
-                      <div className="flex items-center justify-between mb-1.5"><span className="text-white text-sm font-bold">{order.id}</span><span className="text-orange-500 text-[10px] font-semibold bg-orange-500/10 px-2 py-0.5 rounded-full">Pendiente</span></div>
-                      <p className="text-white/40 text-[10px]">{order.date} · {order.items.length} productos · {order.paymentMethod === "cash" ? "Efectivo" : "Transferencia"}</p>
-                      <div className="flex gap-1.5 mt-2">
-                        <button onClick={() => cancelOrder(order.id)} className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center"><XCircle className="w-4 h-4 text-red-500" /></button>
-                        <button onClick={() => completeOrder(order.id)} className="flex-1 h-8 bg-[#00D4FF] rounded-lg text-[#0B162C] text-xs font-semibold flex items-center justify-center gap-1"><CheckCircle className="w-3.5 h-3.5" /> Completar</button>
-                      </div>
-                    </div>
-                  ))}
+            <div className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-[#FF6B35]/10 flex items-center justify-center mb-2">
+                <ClipboardList size={20} className="text-[#FF6B35]" />
+              </div>
+              <p className="text-2xl font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>{pendingOrders}</p>
+              <p className="text-xs text-[#8B7E6A] font-medium">Pedidos pendientes</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-[#7ED321]/10 flex items-center justify-center mb-2">
+                <Package size={20} className="text-[#7ED321]" />
+              </div>
+              <p className="text-2xl font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>{totalProducts}</p>
+              <p className="text-xs text-[#8B7E6A] font-medium">Productos</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-[#00A8E8]/10 flex items-center justify-center mb-2">
+                <Users size={20} className="text-[#00A8E8]" />
+              </div>
+              <p className="text-2xl font-extrabold text-[#2D2319]" style={{ fontFamily: "var(--font-heading)" }}>{totalCustomers}</p>
+              <p className="text-xs text-[#8B7E6A] font-medium">Clientes</p>
+            </div>
+          </div>
+
+          {/* Recent orders */}
+          <div className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+            <h2 className="text-sm font-bold text-[#2D2319] mb-3">Pedidos recientes</h2>
+            <div className="space-y-2">
+              {orders.slice(0, 4).map((order) => (
+                <div key={order.id} className="flex items-center justify-between py-2 border-b border-[#F0E6D6] last:border-0">
+                  <div>
+                    <p className="text-sm font-semibold text-[#2D2319]">{order.customerName}</p>
+                    <p className="text-xs text-[#8B7E6A]">{order.items.length} productos — {new Date(order.createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-[#2D2319]">${order.total}</p>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      order.status === "completed" ? "bg-[#7ED321]/15 text-[#7ED321]" :
+                      order.status === "cancelled" ? "bg-red-100 text-red-600" :
+                      "bg-[#FFB800]/15 text-[#FFB800]"
+                    }`}>
+                      {order.status === "completed" ? "Completado" : order.status === "cancelled" ? "Cancelado" : "Pendiente"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+              {orders.length === 0 && <p className="text-sm text-[#8B7E6A] text-center py-4">Sin pedidos aún</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Products */}
+      {tab === "products" && (
+        <div className="px-4 mt-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="relative flex-1 mr-3">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7E6A]" />
+              <input
+                type="text"
+                placeholder="Buscar productos..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-10 pl-9 pr-4 rounded-xl bg-white border border-[#F0E6D6] text-sm text-[#2D2319] placeholder:text-[#B5A99A] focus:outline-none focus:border-[#FFB800]"
+              />
+            </div>
+            <button
+              onClick={() => {
+                setEditingProduct({ name: "", description: "", price: 0, categoryId: categories[0].id, image: "/products/refrescos.jpg", stock: 0 });
+                setProductImageFile("");
+              }}
+              className="w-10 h-10 rounded-xl bg-[#FFB800] flex items-center justify-center text-white shrink-0"
+            >
+              <Plus size={20} />
+            </button>
+          </div>
+
+          {editingProduct && (
+            <div className="bg-white rounded-2xl p-4 border border-[#FFB800] shadow-sm mb-3">
+              <h3 className="text-sm font-bold text-[#2D2319] mb-3">{editingProduct.id ? "Editar" : "Nuevo"} producto</h3>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  placeholder="Nombre"
+                  value={editingProduct.name || ""}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                />
+                <textarea
+                  placeholder="Descripción"
+                  value={editingProduct.description || ""}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
+                  rows={2}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800] resize-none"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    placeholder="Precio"
+                    value={editingProduct.price || ""}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, price: Number(e.target.value) })}
+                    className="w-1/2 h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Stock"
+                    value={editingProduct.stock || ""}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })}
+                    className="w-1/2 h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+                <select
+                  value={editingProduct.categoryId || categories[0].id}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, categoryId: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                >
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <div>
+                  <label className="text-xs font-semibold text-[#8B7E6A] mb-1 block">Imagen del producto</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, setProductImageFile)}
+                    className="text-sm text-[#2D2319]"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      if (!editingProduct.name || !editingProduct.price) return;
+                      const img = productImageFile || editingProduct.image || "/products/refrescos.jpg";
+                      if (editingProduct.id) {
+                        updateProduct(editingProduct.id, { ...editingProduct, image: img });
+                      } else {
+                        addProduct({ ...editingProduct, image: img } as Omit<Product, "id">);
+                      }
+                      setEditingProduct(null);
+                      setProductImageFile("");
+                    }}
+                    className="flex-1 h-10 rounded-xl bg-[#FFB800] text-white font-bold text-sm flex items-center justify-center gap-1"
+                  >
+                    <Save size={14} /> Guardar
+                  </button>
+                  <button
+                    onClick={() => { setEditingProduct(null); setProductImageFile(""); }}
+                    className="flex-1 h-10 rounded-xl bg-[#F0E6D6] text-[#2D2319] font-bold text-sm flex items-center justify-center gap-1"
+                  >
+                    <X size={14} /> Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {products
+              .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
+              .map((product) => (
+                <div key={product.id} className="bg-white rounded-2xl p-3 flex gap-3 border border-[#F0E6D6] shadow-sm">
+                  <img src={product.image} alt={product.name} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-bold text-[#2D2319] truncate">{product.name}</h3>
+                    <p className="text-xs text-[#8B7E6A]">{categories.find((c) => c.id === product.categoryId)?.name} • Stock: {product.stock}</p>
+                    <p className="text-sm font-bold text-[#FF6B35] mt-0.5">${product.price}</p>
+                  </div>
+                  <div className="flex flex-col gap-2 shrink-0">
+                    <button
+                      onClick={() => { setEditingProduct({ ...product }); setProductImageFile(""); }}
+                      className="w-8 h-8 rounded-full bg-[#FFB800]/10 flex items-center justify-center text-[#FFB800]"
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      onClick={() => removeProduct(product.id)}
+                      className="w-8 h-8 rounded-full bg-red-50 flex items-center justify-center text-red-500"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* Customers */}
+      {tab === "customers" && (
+        <div className="px-4 mt-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="relative flex-1 mr-3">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7E6A]" />
+              <input
+                type="text"
+                placeholder="Buscar clientes..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-10 pl-9 pr-4 rounded-xl bg-white border border-[#F0E6D6] text-sm text-[#2D2319] placeholder:text-[#B5A99A] focus:outline-none focus:border-[#FFB800]"
+              />
+            </div>
+            <button
+              onClick={() => {
+                setEditingCustomer({ name: "", phone: "", email: "", address: "" });
+                setCustomerAvatarFile("");
+              }}
+              className="w-10 h-10 rounded-xl bg-[#FFB800] flex items-center justify-center text-white shrink-0"
+            >
+              <Plus size={20} />
+            </button>
+          </div>
+
+          {editingCustomer && (
+            <div className="bg-white rounded-2xl p-4 border border-[#FFB800] shadow-sm mb-3">
+              <h3 className="text-sm font-bold text-[#2D2319] mb-3">{editingCustomer.id ? "Editar" : "Nuevo"} cliente</h3>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  placeholder="Nombre"
+                  value={editingCustomer.name}
+                  onChange={(e) => setEditingCustomer({ ...editingCustomer, name: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                />
+                <input
+                  type="tel"
+                  placeholder="Teléfono"
+                  value={editingCustomer.phone}
+                  onChange={(e) => setEditingCustomer({ ...editingCustomer, phone: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                />
+                <input
+                  type="email"
+                  placeholder="Email (opcional)"
+                  value={editingCustomer.email}
+                  onChange={(e) => setEditingCustomer({ ...editingCustomer, email: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                />
+                <input
+                  type="text"
+                  placeholder="Dirección (opcional)"
+                  value={editingCustomer.address}
+                  onChange={(e) => setEditingCustomer({ ...editingCustomer, address: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FFF8F0] border border-[#F0E6D6] text-sm text-[#2D2319] focus:outline-none focus:border-[#FFB800]"
+                />
+                <div>
+                  <label className="text-xs font-semibold text-[#8B7E6A] mb-1 block">Foto de perfil</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, setCustomerAvatarFile)}
+                    className="text-sm text-[#2D2319]"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      if (!editingCustomer.name || !editingCustomer.phone) return;
+                      const avatar = customerAvatarFile || undefined;
+                      if (editingCustomer.id) {
+                        updateCustomer(editingCustomer.id, { ...editingCustomer, avatar });
+                      } else {
+                        addCustomer({ name: editingCustomer.name, phone: editingCustomer.phone, email: editingCustomer.email, address: editingCustomer.address });
+                      }
+                      setEditingCustomer(null);
+                      setCustomerAvatarFile("");
+                    }}
+                    className="flex-1 h-10 rounded-xl bg-[#FFB800] text-white font-bold text-sm flex items-center justify-center gap-1"
+                  >
+                    <Save size={14} /> Guardar
+                  </button>
+                  <button
+                    onClick={() => { setEditingCustomer(null); setCustomerAvatarFile(""); }}
+                    className="flex-1 h-10 rounded-xl bg-[#F0E6D6] text-[#2D2319] font-bold text-sm flex items-center justify-center gap-1"
+                  >
+                    <X size={14} /> Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {customers
+              .filter((c) => c.name.toLowerCase().includes(search.toLowerCase()))
+              .map((customer) => (
+                <div key={customer.id} className="bg-white rounded-2xl p-3 flex gap-3 border border-[#F0E6D6] shadow-sm">
+                  <img
+                    src={customer.avatar || `https://api.dicebear.com/7.x/notionists/svg?seed=${customer.name}`}
+                    alt={customer.name}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-[#FFF0D6]"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-bold text-[#2D2319] truncate">{customer.name}</h3>
+                    <p className="text-xs text-[#8B7E6A]">{customer.phone}</p>
+                    {customer.address && <p className="text-xs text-[#8B7E6A] truncate">{customer.address}</p>}
+                  </div>
+                  <div className="flex flex-col gap-2 shrink-0">
+                    <button
+                      onClick={() => { setEditingCustomer({ id: customer.id, name: customer.name, phone: customer.phone, email: customer.email || "", address: customer.address || "" }); setCustomerAvatarFile(""); }}
+                      className="w-8 h-8 rounded-full bg-[#FFB800]/10 flex items-center justify-center text-[#FFB800]"
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      onClick={() => removeCustomer(customer.id)}
+                      className="w-8 h-8 rounded-full bg-red-50 flex items-center justify-center text-red-500"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* Orders */}
+      {tab === "orders" && (
+        <div className="px-4 mt-4 space-y-3">
+          {orders.map((order) => (
+            <div key={order.id} className="bg-white rounded-2xl p-4 border border-[#F0E6D6] shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  {order.status === "pending" && <Clock size={14} className="text-[#FFB800]" />}
+                  {order.status === "completed" && <CheckCircle size={14} className="text-[#7ED321]" />}
+                  {order.status === "cancelled" && <XCircle size={14} className="text-red-500" />}
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                    order.status === "completed" ? "bg-[#7ED321]/15 text-[#7ED321]" :
+                    order.status === "cancelled" ? "bg-red-100 text-red-600" :
+                    "bg-[#FFB800]/15 text-[#FFB800]"
+                  }`}>
+                    {order.status === "completed" ? "Completado" : order.status === "cancelled" ? "Cancelado" : "Pendiente"}
+                  </span>
+                </div>
+                <span className="text-xs text-[#8B7E6A]">{new Date(order.createdAt).toLocaleDateString()}</span>
+              </div>
+              <p className="text-sm font-bold text-[#2D2319]">{order.customerName} — {order.customerPhone}</p>
+              <p className="text-xs text-[#8B7E6A] mt-0.5">{order.address}</p>
+              <div className="mt-2 space-y-1">
+                {order.items.map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-sm">
+                    <span className="text-[#2D2319]">{item.quantity}x {item.product.name}</span>
+                    <span className="text-[#8B7E6A]">${item.product.price * item.quantity}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#F0E6D6]">
+                <span className="text-sm font-bold text-[#2D2319]">Total</span>
+                <span className="text-lg font-extrabold text-[#FF6B35]" style={{ fontFamily: "var(--font-heading)" }}>${order.total}</span>
+              </div>
+              {order.status === "pending" && (
+                <div className="flex gap-2 mt-3">
+                  <button
+                    onClick={() => completeOrder(order.id)}
+                    className="flex-1 h-9 rounded-xl bg-[#7ED321] text-white font-bold text-xs flex items-center justify-center gap-1"
+                  >
+                    <CheckCircle size={14} /> Completar
+                  </button>
+                  <button
+                    onClick={() => cancelOrder(order.id)}
+                    className="flex-1 h-9 rounded-xl bg-red-500 text-white font-bold text-xs flex items-center justify-center gap-1"
+                  >
+                    <XCircle size={14} /> Cancelar
+                  </button>
                 </div>
               )}
             </div>
-          </div>
-        )}
-
-        {activeTab === "products" && (
-          <div className="space-y-3 pt-3">
-            <div className="flex items-center gap-2">
-              <div className="flex-1 relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" /><input value={searchProduct} onChange={(e) => setSearchProduct(e.target.value)} className="w-full h-10 bg-[#0F1D3A] rounded-xl pl-10 pr-3 text-sm text-white border border-[#00D4FF]/10 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30" placeholder="Buscar productos..." /></div>
-              <button onClick={() => setProductForm(newProduct())} className="h-10 px-4 bg-[#00D4FF] text-[#0B162C] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm"><Plus className="w-4 h-4" /> Nuevo</button>
-            </div>
-            <div className="space-y-2">
-              {filteredProducts.map((product) => (
-                <div key={product.id} className="bg-[#0F1D3A] rounded-2xl p-3 flex gap-3 border border-[#00D4FF]/10">
-                  <img src={product.image} alt={product.name} className="w-14 h-14 rounded-xl object-cover shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-white text-sm font-semibold truncate">{product.name}</h4>
-                    <p className="text-white/30 text-[10px]">{product.stock} uds · {categories.find((c) => c.id === product.category)?.name}</p>
-                    <span className="text-[#00D4FF] font-bold text-sm">${product.price}</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <button onClick={() => setProductForm({ ...product })} className="w-7 h-7 bg-[#0B162C] rounded-lg flex items-center justify-center"><Pencil className="w-3 h-3 text-white/40" /></button>
-                    <button onClick={() => deleteProduct(product.id)} className="w-7 h-7 bg-red-500/10 rounded-lg flex items-center justify-center"><Trash2 className="w-3 h-3 text-red-500" /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeTab === "customers" && (
-          <div className="space-y-3 pt-3">
-            <div className="flex items-center gap-2">
-              <div className="flex-1 relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" /><input value={searchCustomer} onChange={(e) => setSearchCustomer(e.target.value)} className="w-full h-10 bg-[#0F1D3A] rounded-xl pl-10 pr-3 text-sm text-white border border-[#00D4FF]/10 focus:outline-none focus:ring-2 focus:ring-[#00D4FF]/30" placeholder="Buscar clientes..." /></div>
-              <button onClick={() => setCustomerForm(newCustomer())} className="h-10 px-4 bg-[#00D4FF] text-[#0B162C] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm"><Plus className="w-4 h-4" /> Nuevo</button>
-            </div>
-            <div className="space-y-2">
-              {filteredCustomers.map((customer) => (
-                <div key={customer.id} className="bg-[#0F1D3A] rounded-2xl p-3 flex gap-3 border border-[#00D4FF]/10">
-                  <img src={customer.avatar} alt={customer.name} className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-[#00D4FF]/10" />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-white text-sm font-semibold">{customer.name}</h4>
-                    <p className="text-white/30 text-[10px]">{customer.phone}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[#00D4FF] text-[10px] font-medium">{customer.ordersCount} ordenes</span>
-                      {customer.notes && <span className="text-white/30 text-[9px] truncate flex-1">{customer.notes}</span>}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <button onClick={() => setCustomerForm({ ...customer })} className="w-7 h-7 bg-[#0B162C] rounded-lg flex items-center justify-center"><Pencil className="w-3 h-3 text-white/40" /></button>
-                    <button onClick={() => deleteCustomer(customer.id)} className="w-7 h-7 bg-red-500/10 rounded-lg flex items-center justify-center"><Trash2 className="w-3 h-3 text-red-500" /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+          ))}
+          {orders.length === 0 && <p className="text-sm text-[#8B7E6A] text-center py-8">Sin pedidos registrados</p>}
+        </div>
+      )}
     </div>
   );
 }
